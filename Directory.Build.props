@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- XML-документация используется IntelliSense во всех проектах. -->
+    <!-- Документация Api и Application DTO также обогащает схемы и параметры OpenAPI. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Нарушения базового стиля должны блокировать сборку даже при общем мягком режиме. -->
+    <WarningsAsErrors>$(WarningsAsErrors);IDE0005;IDE0055;IDE0161;IDE1006</WarningsAsErrors>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+</Project>

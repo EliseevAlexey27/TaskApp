@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TaskApp.Api/TaskApp.Api.csproj" />
+    <Project Path="src/TaskApp.Application/TaskApp.Application.csproj" />
+    <Project Path="src/TaskApp.Domain/TaskApp.Domain.csproj" />
+    <Project Path="src/TaskApp.Infrastructure/TaskApp.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TaskApp.ArchitectureTests/TaskApp.ArchitectureTests.csproj" />
+    <Project Path="tests/TaskApp.IntegrationTests/TaskApp.IntegrationTests.csproj" />
+    <Project Path="tests/TaskApp.UnitTests/TaskApp.UnitTests.csproj" />
+  </Folder>
+</Solution>

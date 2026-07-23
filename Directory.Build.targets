@@ -1,0 +1,11 @@
+<Project>
+  <!-- targets импортируется после .csproj, поэтому здесь уже доступен project opt-in флаг. -->
+  <PropertyGroup Condition="'$(RequireXmlDocumentation)' == 'true'">
+    <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- Для остальных проектов XML-файл создаётся, но каждый public member документировать необязательно. -->
+  <PropertyGroup Condition="'$(RequireXmlDocumentation)' != 'true'">
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+</Project>

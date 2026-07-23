@@ -372,20 +372,34 @@ RabbitMQ использует durable queues, manual acknowledgements, огра�
 
 ## 12. План реализации
 
-1. **Проектирование:** согласовать этот документ, ER-модель, use cases, события и API.
-2. **API, БД, авторизация:** создать solution, слои, PostgreSQL/EF Core, JWT, workspace, задачи, комментарии и тесты основных сценариев.
-3. **Очередь, кеш, фоновые задачи:** добавить Outbox, RabbitMQ, Notifier, Redis, Hangfire, deadline-уведомления и, при наличии Slack workspace, webhook-адаптер.
-4. **Деплой и портфолио:** Dockerfiles, Compose, CI/CD, observability, performance evidence, README и публичный репозиторий.
+1. ✅ **Проектирование:** согласовать этот документ, ER-модель, use cases, события и API — завершено.
+2. ✅ **API, БД, авторизация:** создать solution, слои, PostgreSQL/EF Core, JWT, workspace, задачи, комментарии и тесты основных сценариев — завершено 23 июля 2026 года.
+3. ⏳ **Очередь, кеш, фоновые задачи:** добавить Outbox, RabbitMQ, Notifier, Redis, Hangfire, deadline-уведомления и, при наличии Slack workspace, webhook-адаптер.
+4. ⏳ **Деплой и портфолио:** Dockerfiles, Compose, CI/CD, observability, performance evidence, README и публичный репозиторий.
 
 ## 13. Definition of Done для проектирования
 
-- [ ] Scope и исключения MVP согласованы.
-- [ ] Акторы, роли и матрица прав согласованы.
-- [ ] ER-диаграмма отображается без ошибок и содержит связи ключевых таблиц.
-- [ ] Use cases покрывают все функциональные требования MVP.
-- [ ] Зависимости Clean Architecture направлены внутрь и объяснены.
-- [ ] Выбор PostgreSQL, RabbitMQ, Redis, JWT и Hangfire аргументирован.
-- [ ] API surface и карта событий не противоречат ER-модели.
-- [ ] Slack спроектирован как опциональный канал и не является обязательным условием готовности MVP.
-- [ ] Нефункциональные требования измеримы.
-- [ ] Документ прошёл review и опубликован в публичном GitHub-репозитории.
+- [x] Scope и исключения MVP согласованы.
+- [x] Акторы, роли и матрица прав согласованы.
+- [x] ER-диаграмма отображается без ошибок и содержит связи ключевых таблиц.
+- [x] Use cases покрывают все функциональные требования MVP.
+- [x] Зависимости Clean Architecture направлены внутрь и объяснены.
+- [x] Выбор PostgreSQL, RabbitMQ, Redis, JWT и Hangfire аргументирован.
+- [x] API surface и карта событий не противоречат ER-модели.
+- [x] Slack спроектирован как опциональный канал и не является обязательным условием готовности MVP.
+- [x] Нефункциональные требования измеримы.
+- [x] Документ прошёл review и опубликован в публичном GitHub-репозитории.
+
+## 14. Definition of Done для этапа 2
+
+- [x] Solution разделён на Domain, Application, Infrastructure и Minimal API по правилам Clean Architecture.
+- [x] Реализованы агрегаты и сущности пользователей, workspace, приглашений, задач и комментариев.
+- [x] Use cases реализованы через MediatR; endpoint'ы делегируют работу Application.
+- [x] PostgreSQL подключён через EF Core, добавлена и проверена миграция `InitialCreate`.
+- [x] Работают регистрация, login, JWT Bearer, ротация и отзыв хешируемых refresh tokens.
+- [x] Реализованы роли workspace, проверки доступа и tenant isolation.
+- [x] Реализованы CRUD-сценарии workspace, участников, задач и комментариев, а также поиск и пагинация.
+- [x] Ошибки API возвращаются через Problem Details; OpenAPI содержит русскую документацию контрактов.
+- [x] Добавлены 11 unit-тестов, 3 integration-теста с PostgreSQL Testcontainers и 2 architecture tests.
+- [x] `dotnet format`, полная сборка без предупреждений и все 16 тестов проходят.
+- [x] RabbitMQ, Redis, Hangfire, Outbox/Inbox, email, Slack, фоновые процессы и деплой оставлены за границами этапа 2.

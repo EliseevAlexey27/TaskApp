@@ -1,0 +1,210 @@
+# Корневой конфигурационный файл: редакторы не ищут правила выше этой папки.
+root = true
+
+[*]
+# Единый формат текстовых файлов во всём репозитории.
+charset = utf-8
+end_of_line = crlf
+insert_final_newline = true
+trim_trailing_whitespace = true
+# Рекомендуемая максимальная длина строки; редакторы показывают ориентир на 120-й колонке.
+max_line_length = 120
+
+[*.{cs,csx}]
+# C#-код использует четыре пробела, табуляция не применяется для отступов.
+indent_style = space
+indent_size = 4
+tab_width = 4
+
+# Using и пространства имён
+# System.* располагаются первыми, но группы using не разделяются пустыми строками.
+dotnet_sort_system_directives_first = true
+dotnet_separate_import_directive_groups = false
+# using находятся снаружи namespace.
+csharp_using_directive_placement = outside_namespace:warning
+# Для нового кода обязателен компактный namespace MyApp.Feature;.
+csharp_style_namespace_declarations = file_scoped:warning
+# Namespace обязан соответствовать структуре папок проекта.
+dotnet_style_namespace_match_folder = true:warning
+# Неиспользуемые using и block-scoped namespace видны как предупреждения.
+dotnet_diagnostic.IDE0005.severity = warning
+dotnet_diagnostic.IDE0161.severity = warning
+
+# Вывод типов и var
+# Встроенные типы пишем явно: int, string, bool.
+csharp_style_var_for_built_in_types = false:suggestion
+# var используем, когда тип очевиден из правой части: var user = new User().
+csharp_style_var_when_type_is_apparent = true:suggestion
+# Если тип неочевиден, предпочитаем явное имя типа.
+csharp_style_var_elsewhere = false:suggestion
+# При явном типе слева разрешаем сокращённый new(): User user = new().
+csharp_style_implicit_object_creation_when_type_is_apparent = true:suggestion
+
+# Современный синтаксис C#
+# Primary constructors полезны для простых DI-сервисов, но не навязываются как warning.
+csharp_style_prefer_primary_constructors = true:suggestion
+# Host-проекты Minimal API используют top-level statements вместо явного Main.
+csharp_style_prefer_top_level_statements = true:suggestion
+# Предпочитаем default вместо default(T).
+csharp_prefer_simple_default_expression = true:suggestion
+# Предпочитаем деконструкцию, out var и method groups, когда они упрощают выражение.
+csharp_style_deconstructed_variable_declaration = true:suggestion
+csharp_style_inlined_variable_declaration = true:suggestion
+csharp_style_prefer_method_group_conversion = true:suggestion
+# Используем pattern matching и switch expressions вместо старых cast/as/switch-конструкций.
+csharp_style_prefer_pattern_matching = true:suggestion
+csharp_style_pattern_matching_over_is_with_cast_check = true:suggestion
+csharp_style_pattern_matching_over_as_with_null_check = true:suggestion
+csharp_style_prefer_not_pattern = true:suggestion
+csharp_style_prefer_extended_property_pattern = true:suggestion
+csharp_style_prefer_switch_expression = true:suggestion
+# Неиспользуемый результат присваивается в discard-переменную _, а не фиктивное имя.
+csharp_style_unused_value_assignment_preference = discard_variable:suggestion
+# Упрощаем проверки и работу с null через ??, ?. и is null.
+dotnet_style_coalesce_expression = true:suggestion
+dotnet_style_null_propagation = true:suggestion
+dotnet_style_prefer_is_null_check_over_reference_equality_method = true:suggestion
+# Простые присваивания и возвраты допускают условное выражение ?:.
+dotnet_style_prefer_conditional_expression_over_assignment = true:suggestion
+dotnet_style_prefer_conditional_expression_over_return = true:suggestion
+# Составное присваивание x += y предпочтительнее x = x + y.
+dotnet_style_prefer_compound_assignment = true:suggestion
+# Предпочитаем интерполяцию строк конкатенации и лишнему string.Format.
+dotnet_style_prefer_interpolated_string = true:suggestion
+dotnet_style_prefer_simplified_interpolation = true:suggestion
+# Используем инициализаторы и collection expressions: [] вместо new List<T>().
+dotnet_style_object_initializer = true:suggestion
+dotnet_style_collection_initializer = true:suggestion
+dotnet_style_prefer_collection_expression = true:suggestion
+# Предпочитаем auto-properties, index/range operators и локальные функции.
+dotnet_style_prefer_auto_properties = true:suggestion
+csharp_style_prefer_index_operator = true:suggestion
+csharp_style_prefer_range_operator = true:suggestion
+csharp_style_prefer_local_over_anonymous_function = true:suggestion
+
+# Оформление членов типов
+# Короткие свойства, accessors, indexers и lambda могут иметь expression body.
+csharp_style_expression_bodied_lambdas = true:suggestion
+csharp_style_expression_bodied_accessors = true:suggestion
+csharp_style_expression_bodied_properties = true:suggestion
+csharp_style_expression_bodied_indexers = true:suggestion
+# Методы и конструкторы оставляем с обычным телом: так проще читать и отлаживать.
+csharp_style_expression_bodied_methods = false:suggestion
+csharp_style_expression_bodied_constructors = false:suggestion
+# Для членов классов явно указываем public/private/internal; интерфейсы исключены.
+dotnet_style_require_accessibility_modifiers = for_non_interface_members:warning
+# Поля, которые не переназначаются, должны быть readonly.
+dotnet_style_readonly_field = true:warning
+csharp_style_prefer_readonly_struct = true:suggestion
+csharp_style_prefer_readonly_struct_member = true:suggestion
+# Канонический порядок модификаторов: public static readonly, а не readonly public static.
+csharp_preferred_modifier_order = public,private,protected,internal,file,static,extern,new,virtual,abstract,sealed,override,readonly,unsafe,required,volatile,async:suggestion
+
+# Скобки и расположение кода
+# Фигурные скобки обязательны даже у однострочных if/for/while.
+csharp_prefer_braces = true:warning
+# Стиль Allman: открывающая скобка располагается на новой строке.
+csharp_new_line_before_open_brace = all
+csharp_new_line_before_else = true
+csharp_new_line_before_catch = true
+csharp_new_line_before_finally = true
+# Несколько операторов в одной строке запрещены; компактные auto-properties разрешены.
+csharp_preserve_single_line_statements = false
+csharp_preserve_single_line_blocks = true
+# Стандартные отступы для блоков и switch.
+csharp_indent_block_contents = true
+csharp_indent_braces = false
+csharp_indent_case_contents = true
+csharp_indent_case_contents_when_block = true
+csharp_indent_switch_labels = true
+# При переносе длинного выражения оператор начинается на новой строке.
+dotnet_style_operator_placement_when_wrapping = beginning_of_line
+
+# Пробелы
+# Пробелы ставятся после запятых и вокруг бинарных операторов, но не вокруг точек.
+csharp_space_after_cast = false
+csharp_space_after_comma = true
+csharp_space_after_dot = false
+csharp_space_around_binary_operators = before_and_after
+csharp_space_before_comma = false
+csharp_space_before_dot = false
+# Между именем метода и круглыми скобками пробел не ставится.
+csharp_space_between_method_call_parameter_list_parentheses = false
+csharp_space_between_method_declaration_parameter_list_parentheses = false
+
+# Квалификатор this.
+# Не используем this., если он не нужен для устранения конфликта имён.
+dotnet_style_qualification_for_field = false:suggestion
+dotnet_style_qualification_for_property = false:suggestion
+dotnet_style_qualification_for_method = false:suggestion
+dotnet_style_qualification_for_event = false:suggestion
+
+# Именование
+# Интерфейсы имеют префикс I: IRepository, IClock.
+dotnet_naming_rule.interfaces_should_begin_with_i.severity = warning
+dotnet_naming_rule.interfaces_should_begin_with_i.symbols = interfaces
+dotnet_naming_rule.interfaces_should_begin_with_i.style = prefix_i
+dotnet_naming_symbols.interfaces.applicable_kinds = interface
+dotnet_naming_symbols.interfaces.applicable_accessibilities = *
+dotnet_naming_style.prefix_i.required_prefix = I
+dotnet_naming_style.prefix_i.capitalization = pascal_case
+
+# Константы используют PascalCase: MaxPageSize.
+dotnet_naming_rule.constants_should_be_pascal_case.severity = warning
+dotnet_naming_rule.constants_should_be_pascal_case.symbols = constants
+dotnet_naming_rule.constants_should_be_pascal_case.style = pascal_case
+dotnet_naming_symbols.constants.applicable_kinds = field,local
+dotnet_naming_symbols.constants.required_modifiers = const
+dotnet_naming_style.pascal_case.capitalization = pascal_case
+
+# Приватные поля используют _camelCase: _database, _options.
+dotnet_naming_rule.private_fields_should_use_underscore.severity = warning
+dotnet_naming_rule.private_fields_should_use_underscore.symbols = private_fields
+dotnet_naming_rule.private_fields_should_use_underscore.style = underscore_camel_case
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private
+dotnet_naming_style.underscore_camel_case.required_prefix = _
+dotnet_naming_style.underscore_camel_case.capitalization = camel_case
+
+# Диагностики, видимые при сборке
+# IDE0055 проверяет общее форматирование файла.
+dotnet_diagnostic.IDE0055.severity = warning
+# Primary constructors и collection expressions остаются мягкими рекомендациями.
+dotnet_diagnostic.IDE0290.severity = suggestion
+dotnet_diagnostic.IDE0300.severity = suggestion
+dotnet_diagnostic.IDE0301.severity = suggestion
+dotnet_diagnostic.IDE0305.severity = suggestion
+
+# Ключевые nullable-диагностики закреплены явно, а не оставлены на SDK defaults.
+dotnet_diagnostic.CS8602.severity = warning
+dotnet_diagnostic.CS8618.severity = warning
+
+# Исключения анализаторов
+# CA1000 ругается на фабрики Result<T>.Success/Failure, хотя это осознанный API проекта.
+dotnet_diagnostic.CA1000.severity = none
+# CA1725 требует копировать имена параметров интерфейса. В CQRS command/query семантичнее request.
+dotnet_diagnostic.CA1725.severity = none
+
+[**/Migrations/*.cs]
+# EF Core migrations являются сгенерированным кодом и не форматируются вручную.
+generated_code = true
+dotnet_diagnostic.IDE0055.severity = none
+
+[{tests,**/tests}/**/*.cs]
+# Корневая и вложенные папки tests используют описательные xUnit-имена с подчёркиваниями.
+dotnet_diagnostic.CA1707.severity = none
+
+[*.json]
+# JSON использует стандартный отступ в два пробела.
+indent_style = space
+indent_size = 2
+
+[*.{yml,yaml}]
+# YAML также использует два пробела; табуляция в YAML недопустима.
+indent_style = space
+indent_size = 2
+
+[*.{xml,csproj,props,targets}]
+# XML и MSBuild-файлы форматируются с отступом в два пробела.
+indent_style = space
+indent_size = 2
