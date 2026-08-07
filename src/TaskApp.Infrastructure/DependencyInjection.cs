@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 using TaskApp.Application.Common;
 using TaskApp.Infrastructure.Auth;
@@ -46,7 +47,7 @@ public static class DependencyInjection
         var rabbit = configuration.GetSection(RabbitOptions.SectionName).Get<RabbitOptions>() ?? new RabbitOptions();
         if (rabbit.PublisherEnabled)
         {
-            AddMassTransitPublisher(services, rabbit);
+            AddMassTransitPublisher(services, rabbit, HealthStatus.Degraded);
             services.AddHostedService<OutboxPublisher>();
         }
         services
@@ -92,7 +93,7 @@ public static class DependencyInjection
     {
         AddPersistence(services, configuration);
         var rabbit = configuration.GetSection(RabbitOptions.SectionName).Get<RabbitOptions>() ?? new RabbitOptions();
-        AddMassTransitPublisher(services, rabbit);
+        AddMassTransitPublisher(services, rabbit, HealthStatus.Unhealthy);
         services.AddScoped<IDeadlineNotificationService, DeadlineNotificationService>();
         AddHangfireStorage(services);
         services.AddHangfireServer(options => options.WorkerCount = 1);
@@ -132,16 +133,23 @@ public static class DependencyInjection
         services.AddSingleton<IClock, SystemClock>();
     }
 
-    private static void AddMassTransitPublisher(IServiceCollection services, RabbitOptions options)
+    private static void AddMassTransitPublisher(
+        IServiceCollection services,
+        RabbitOptions options,
+        HealthStatus failureStatus)
     {
-        services.AddMassTransit(bus => bus.UsingRabbitMq((_, rabbit) =>
-            rabbit.Host(new Uri(options.ConnectionString))));
+        services.AddMassTransit(bus =>
+        {
+            ConfigureMassTransitHealthCheck(bus, failureStatus);
+            bus.UsingRabbitMq((_, rabbit) => rabbit.Host(new Uri(options.ConnectionString)));
+        });
     }
 
     private static void AddMassTransitNotifier(IServiceCollection services, RabbitOptions options)
     {
         services.AddMassTransit(bus =>
         {
+            ConfigureMassTransitHealthCheck(bus, HealthStatus.Unhealthy);
             bus.AddConsumer<WorkspaceInvitationCreatedConsumer>();
             bus.AddConsumer<TaskAssignedConsumer>();
             bus.AddConsumer<TaskDeadlineApproachingConsumer>();
@@ -161,6 +169,19 @@ public static class DependencyInjection
                     endpoint.ConfigureConsumer<TaskDeadlineApproachingConsumer>(context);
                 });
             });
+        });
+    }
+
+    private static void ConfigureMassTransitHealthCheck(
+        IBusRegistrationConfigurator bus,
+        HealthStatus failureStatus)
+    {
+        bus.ConfigureHealthCheckOptions(options =>
+        {
+            options.Name = "rabbitmq";
+            options.MinimalFailureStatus = failureStatus;
+            options.Tags.Add("taskapp-ready");
+            options.Tags.Add("dependency");
         });
     }
 

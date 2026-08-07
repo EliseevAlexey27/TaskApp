@@ -5,7 +5,11 @@ RUN dotnet restore src/TaskApp.Notifier/TaskApp.Notifier.csproj --configfile NuG
 RUN dotnet publish src/TaskApp.Notifier/TaskApp.Notifier.csproj -c Release -o /app/publish --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/publish .
 USER app
+EXPOSE 8080
 ENTRYPOINT ["dotnet", "TaskApp.Notifier.dll"]

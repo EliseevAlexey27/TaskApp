@@ -1,0 +1,178 @@
+name: taskapp-production
+
+services:
+  postgres:
+    image: postgres:18.4-alpine
+    environment:
+      POSTGRES_DB: ${TASKAPP_POSTGRES_DB:?Set TASKAPP_POSTGRES_DB}
+      POSTGRES_USER: ${TASKAPP_POSTGRES_USER:?Set TASKAPP_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${TASKAPP_POSTGRES_PASSWORD:?Set TASKAPP_POSTGRES_PASSWORD}
+    volumes:
+      - taskapp-postgres:/var/lib/postgresql
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${TASKAPP_RABBITMQ_USER:?Set TASKAPP_RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${TASKAPP_RABBITMQ_PASSWORD:?Set TASKAPP_RABBITMQ_PASSWORD}
+    volumes:
+      - taskapp-rabbitmq:/var/lib/rabbitmq
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - taskapp-redis:/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  migrate:
+    image: ghcr.io/eliseevalexey27/taskapp-migrator:${TASKAPP_IMAGE_TAG:?Set TASKAPP_IMAGE_TAG}
+    profiles: [operations]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Database: Host=postgres;Port=5432;Database=${TASKAPP_POSTGRES_DB};Username=${TASKAPP_POSTGRES_USER};Password=${TASKAPP_POSTGRES_PASSWORD}
+      Jwt__SigningKey: ${TASKAPP_JWT_SIGNING_KEY:?Set TASKAPP_JWT_SIGNING_KEY}
+      AllowedHosts: ${TASKAPP_DOMAIN:?Set TASKAPP_DOMAIN}
+      ReverseProxy__KnownProxy: 172.30.0.2
+    networks: [backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: ghcr.io/eliseevalexey27/taskapp-api:${TASKAPP_IMAGE_TAG:?Set TASKAPP_IMAGE_TAG}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Database: Host=postgres;Port=5432;Database=${TASKAPP_POSTGRES_DB};Username=${TASKAPP_POSTGRES_USER};Password=${TASKAPP_POSTGRES_PASSWORD}
+      ConnectionStrings__Redis: redis:6379,abortConnect=false
+      RabbitMq__ConnectionString: amqp://${TASKAPP_RABBITMQ_USER}:${TASKAPP_RABBITMQ_PASSWORD}@rabbitmq:5672
+      RabbitMq__PublisherEnabled: "true"
+      Jwt__SigningKey: ${TASKAPP_JWT_SIGNING_KEY:?Set TASKAPP_JWT_SIGNING_KEY}
+      Database__MigrateOnStartup: "false"
+      HangfireDashboard__Enabled: "false"
+      OpenApi__Enabled: ${TASKAPP_OPENAPI_ENABLED:-false}
+      AllowedHosts: ${TASKAPP_DOMAIN:?Set TASKAPP_DOMAIN}
+      ReverseProxy__KnownProxy: 172.30.0.2
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+    networks:
+      edge:
+        ipv4_address: 172.30.0.3
+      backend:
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  notifier:
+    image: ghcr.io/eliseevalexey27/taskapp-notifier:${TASKAPP_IMAGE_TAG:?Set TASKAPP_IMAGE_TAG}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Database: Host=postgres;Port=5432;Database=${TASKAPP_POSTGRES_DB};Username=${TASKAPP_POSTGRES_USER};Password=${TASKAPP_POSTGRES_PASSWORD}
+      RabbitMq__ConnectionString: amqp://${TASKAPP_RABBITMQ_USER}:${TASKAPP_RABBITMQ_PASSWORD}@rabbitmq:5672
+      Notifications__SlackWebhookUrl: ${TASKAPP_SLACK_WEBHOOK_URL:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+    networks: [backend, egress]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  scheduler:
+    image: ghcr.io/eliseevalexey27/taskapp-scheduler:${TASKAPP_IMAGE_TAG:?Set TASKAPP_IMAGE_TAG}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Database: Host=postgres;Port=5432;Database=${TASKAPP_POSTGRES_DB};Username=${TASKAPP_POSTGRES_USER};Password=${TASKAPP_POSTGRES_PASSWORD}
+      RabbitMq__ConnectionString: amqp://${TASKAPP_RABBITMQ_USER}:${TASKAPP_RABBITMQ_PASSWORD}@rabbitmq:5672
+      RabbitMq__PublisherEnabled: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+    networks: [backend, egress]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.11.4-alpine
+    environment:
+      TASKAPP_DOMAIN: ${TASKAPP_DOMAIN:?Set TASKAPP_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./ops/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      edge:
+        ipv4_address: 172.30.0.2
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+  backend:
+    internal: true
+  egress:
+
+volumes:
+  taskapp-postgres:
+  taskapp-rabbitmq:
+  taskapp-redis:
+  caddy-data:
+  caddy-config:

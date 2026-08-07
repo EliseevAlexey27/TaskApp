@@ -1,9 +1,12 @@
+using System.Net;
 using System.Threading.RateLimiting;
 using Hangfire;
+using Microsoft.AspNetCore.HttpOverrides;
 using TaskApp.Api;
 using TaskApp.Application;
 using TaskApp.Application.Common;
 using TaskApp.Infrastructure;
+using TaskApp.Infrastructure.Operations;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddProblemDetails();
@@ -14,6 +17,18 @@ builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddHangfireDashboardInfrastructure(builder.Configuration);
+builder.Services.AddTaskAppApiHealthChecks(builder.Configuration);
+builder.Services.AddTaskAppObservability(builder.Configuration, "TaskApp.Api");
+builder.Logging.AddTaskAppOpenTelemetryLogging(builder.Configuration);
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    var knownProxy = builder.Configuration["ReverseProxy:KnownProxy"];
+    if (IPAddress.TryParse(knownProxy, out var address))
+    {
+        options.KnownProxies.Add(address);
+    }
+});
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -23,6 +38,7 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+ApiProductionConfiguration.Validate(app.Configuration, app.Environment);
 var hangfireDashboard = app.Configuration
     .GetSection(HangfireDashboardOptions.SectionName)
     .Get<HangfireDashboardOptions>() ?? new HangfireDashboardOptions();
@@ -46,8 +62,9 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
     await app.Services.MigrateDatabaseAsync();
 }
 
+app.UseForwardedHeaders();
 app.UseExceptionHandler();
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("OpenApi:Enabled"))
 {
     app.MapOpenApi();
 }
@@ -71,7 +88,7 @@ if (hangfireDashboard.Enabled)
         });
 }
 
-app.MapGet("/health", () => Results.Ok(new { status = "healthy" })).AllowAnonymous();
+app.MapTaskAppHealthChecks();
 app.MapTaskAppEndpoints();
 app.Run();
 

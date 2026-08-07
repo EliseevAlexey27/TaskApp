@@ -121,6 +121,28 @@ public sealed class ApiFlowTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    /// <summary>Проверяет раздельные liveness/readiness endpoints и фактическую проверку PostgreSQL.</summary>
+    [Fact]
+    public async Task Health_endpoints_report_process_and_dependency_state()
+    {
+        using var client = Client();
+
+        var live = await client.GetAsync("/health/live");
+        Assert.Equal(HttpStatusCode.OK, live.StatusCode);
+        using var liveJson = JsonDocument.Parse(await live.Content.ReadAsStringAsync());
+        Assert.Equal("healthy", liveJson.RootElement.GetProperty("status").GetString());
+        Assert.True(liveJson.RootElement.GetProperty("checks").TryGetProperty("self", out _));
+
+        var ready = await client.GetAsync("/health/ready");
+        var readyBody = await ready.Content.ReadAsStringAsync();
+        Assert.True(ready.StatusCode == HttpStatusCode.OK, readyBody);
+        using var readyJson = JsonDocument.Parse(readyBody);
+        var checks = readyJson.RootElement.GetProperty("checks");
+        Assert.Equal(
+            "healthy",
+            checks.GetProperty("postgresql").GetProperty("status").GetString());
+    }
+
     /// <summary>Проверяет, что Hangfire Dashboard отклоняет анонимный доступ и принимает Basic Auth.</summary>
     [Fact]
     public async Task Hangfire_dashboard_requires_valid_basic_authentication()

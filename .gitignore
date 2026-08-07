@@ -8,5 +8,8 @@ TestResults/
 coverage/
 *.trx
 .env
+.env.production
+backups/
+.last-successful-image
 appsettings.Local.json
 .codex/

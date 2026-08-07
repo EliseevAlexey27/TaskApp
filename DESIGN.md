@@ -423,3 +423,21 @@ MassTransit создаёт durable RabbitMQ receive endpoint, подтвержд
 - [x] 28 тестов покрывают domain events, Outbox/Inbox, реальный маршрут MassTransit/RabbitMQ `TaskAssigned`, retry/error queue, Redis invalidation/fallback, deadline-дедупликацию, защищённый Hangfire Dashboard, API flow и зависимости Clean Architecture.
 
 Production deployment, registry publishing и полный observability-стек намеренно остаются этапу 4.
+
+## 16. Текущий результат этапа 4 до покупки VPS
+
+- [x] Добавлены раздельные liveness/readiness endpoints API, Notifier и Scheduler; readiness проверяет реальные зависимости и не раскрывает тексты исключений.
+- [x] API учитывает graceful degradation RabbitMQ/Redis, но считает PostgreSQL обязательным.
+- [x] Настроены trusted forwarded headers и fail-fast validation небезопасной Production-конфигурации.
+- [x] Добавлен единый OpenTelemetry pipeline для traces, metrics и logs с опциональным OTLP exporter.
+- [x] Подготовлены локальный collector overlay и Prometheus scrape endpoint для проверки телеметрии без VPS.
+- [x] Созданы отдельные production Compose и Caddyfile; наружу публикуются только 80/443, stateful services находятся во внутренней сети.
+- [x] Runtime migrations отключены в Production и вынесены в отдельный Linux migration bundle image.
+- [x] CI/CD разделён на `build`, `test`, `publish`, `deploy`; публикуются API, Notifier, Scheduler и Migrator с immutable commit SHA.
+- [x] Deploy использует GitHub Environment, запрещает параллельные production-релизы, делает backup до migration и ждёт readiness.
+- [x] Добавлен integration test operational health endpoints; полный набор теперь содержит 29 тестов.
+- [ ] Купить и подготовить VPS, настроить SSH/firewall и Docker Compose plugin.
+- [ ] Направить DNS на VPS и проверить automatic HTTPS Caddy снаружи.
+- [ ] Подключить Grafana Cloud, dashboards и alerts для p95 latency и 5xx rate.
+- [ ] Выполнить backup/restore drill, production smoke test и базовый пользовательский сценарий.
+- [ ] Добавить production URL, скриншоты, performance evidence и финальный portfolio page.

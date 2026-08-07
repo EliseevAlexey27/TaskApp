@@ -7,7 +7,23 @@
 - Этап 1 «Проектирование» — завершён.
 - Этап 2 «API, БД, авторизация» — завершён 23 июля 2026 года.
 - Этап 3 «Очередь, кеш и фоновые задачи» — завершён 23 июля 2026 года.
-- Следующий этап — deployment, CI/CD и observability.
+- Этап 4 «Production-деплой, observability и портфолио» — в работе; pre-VPS часть подготовлена локально.
+
+## Архитектура
+
+```mermaid
+flowchart LR
+    Client --> Caddy[Caddy / HTTPS]
+    Caddy --> API[TaskApp.Api]
+    API --> PostgreSQL
+    API --> Redis
+    API --> RabbitMQ
+    RabbitMQ --> Notifier[TaskApp.Notifier]
+    PostgreSQL --> Scheduler[TaskApp.Scheduler / Hangfire]
+    API --> OTEL[OpenTelemetry Collector]
+    Notifier --> OTEL
+    Scheduler --> OTEL
+```
 
 ## Реализовано на этапе 2
 
@@ -36,6 +52,19 @@
 - GitHub Actions workflow выполняет format check, Release build и все Testcontainers integration tests.
 
 Production deployment и полный observability-стек остаются этапу 4.
+
+## Подготовлено на этапе 4
+
+- `/health/live`, `/health/ready` и совместимый `/health` возвращают безопасный JSON; readiness реально проверяет PostgreSQL, RabbitMQ и Redis.
+- RabbitMQ и Redis для API считаются degraded dependencies, а PostgreSQL остаётся обязательным; для Notifier и Scheduler PostgreSQL/RabbitMQ обязательны.
+- API доверяет forwarded headers только Caddy с явно заданным IP и отклоняет небезопасную production-конфигурацию.
+- API, Notifier и Scheduler экспортируют traces, metrics и logs по OTLP при наличии `OTEL_EXPORTER_OTLP_ENDPOINT`.
+- `compose.production.yaml` не публикует порты PostgreSQL, RabbitMQ и Redis; внешний трафик принимает только Caddy.
+- EF Core migrations вынесены в отдельный `taskapp-migrator` image; production API не изменяет схему при старте.
+- CI/CD разделён на `build`, `test`, `publish` и `deploy`; publish создаёт immutable GHCR images по commit SHA.
+- Перед migration deploy-скрипт создаёт PostgreSQL backup и проверяет readiness нового release.
+
+Реальный VPS, DNS, TLS, Grafana Cloud alerts и публичный smoke test будут подключены после покупки сервера.
 
 ## Требования
 
@@ -72,13 +101,32 @@ Copy-Item .env.example .env
 docker compose up --build
 ```
 
+Для локальной проверки OTLP traces, metrics и logs добавьте observability overlay:
+
+```powershell
+docker compose -f compose.yaml -f compose.observability.yaml up --build
+```
+
+Collector принимает OTLP gRPC/HTTP на `4317/4318`, печатает безопасную диагностическую сводку и публикует Prometheus endpoint на `http://localhost:8889/metrics`.
+
 Доступные адреса:
 
 - API и OpenAPI: `http://localhost:8080`, `http://localhost:8080/openapi/v1.json`;
 - Hangfire Dashboard: `http://localhost:8080/hangfire` с `TASKAPP_HANGFIRE_USER` и `TASKAPP_HANGFIRE_PASSWORD`;
 - RabbitMQ Management: `http://localhost:15672` с `TASKAPP_RABBITMQ_USER` и `TASKAPP_RABBITMQ_PASSWORD`.
 
-API ждёт healthchecks PostgreSQL, RabbitMQ и Redis, применяет migrations, после чего запускаются Notifier и Scheduler. Hangfire Dashboard и Scheduler используют одно PostgreSQL storage, поэтому recurring job виден в dashboard. Остановить стек можно командой `docker compose down`; named volumes при этом сохраняются.
+API ждёт healthchecks PostgreSQL, RabbitMQ и Redis, применяет migrations, после чего запускаются Notifier и Scheduler. Все три процесса публикуют `/health/live` и `/health/ready`. Hangfire Dashboard и Scheduler используют одно PostgreSQL storage, поэтому recurring job виден в dashboard. Остановить стек можно командой `docker compose down`; named volumes при этом сохраняются.
+
+## Production-конфигурация
+
+До появления VPS production manifest можно проверить локально без запуска GHCR images:
+
+```powershell
+Copy-Item .env.production.example .env.production
+docker compose --env-file .env.production -f compose.production.yaml config --quiet
+```
+
+Не используйте значения из example-файла на сервере. Порядок подготовки VPS, GitHub Secrets, backup, migration и deploy описан в [`ops/README.md`](ops/README.md).
 
 ## Сборка и миграции
 
@@ -102,7 +150,7 @@ dotnet test TaskApp.slnx --no-restore
 
 Integration tests автоматически запускают одноразовые PostgreSQL, RabbitMQ и Redis через Testcontainers и применяют настоящие EF Core migrations.
 
-Текущий набор содержит 28 тестов: 14 unit, 10 integration и 4 architecture tests.
+Текущий набор содержит 29 тестов: 14 unit, 11 integration и 4 architecture tests.
 
 ## Стиль кода
 
@@ -129,6 +177,15 @@ dotnet format TaskApp.slnx --no-restore --verify-no-changes
 - `/api/admin/statistics`
 
 Все workspace/task/comment endpoint'ы требуют Bearer JWT. Созданный invitation token возвращается один раз в ответе API для локального тестирования; в базе хранится только SHA-256 hash.
+
+## Интересные части кода
+
+- [Transactional Outbox и channel-level Inbox](src/TaskApp.Infrastructure/Persistence/IntegrationPersistence.cs)
+- [MassTransit publisher, consumers и retry/error queue](src/TaskApp.Infrastructure/Messaging/RabbitMessaging.cs)
+- [Redis cache с graceful fallback и versioned invalidation](src/TaskApp.Infrastructure/Caching/RedisTaskReadCache.cs)
+- [Production health checks](src/TaskApp.Infrastructure/Operations/HealthChecks.cs)
+- [OpenTelemetry pipeline](src/TaskApp.Infrastructure/Operations/Observability.cs)
+- [Rate limiting и HTTP pipeline](src/TaskApp.Api/Program.cs)
 
 ## Системный администратор
 

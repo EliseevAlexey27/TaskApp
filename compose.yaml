@@ -76,7 +76,7 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/health"]
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/health/ready"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -87,12 +87,18 @@ services:
       context: .
       dockerfile: src/TaskApp.Notifier/Dockerfile
     environment:
+      ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Database: Host=postgres;Port=5432;Database=taskapp;Username=taskapp;Password=${TASKAPP_POSTGRES_PASSWORD}
       RabbitMq__ConnectionString: amqp://${TASKAPP_RABBITMQ_USER}:${TASKAPP_RABBITMQ_PASSWORD}@rabbitmq:5672
       Notifications__SlackWebhookUrl: ${TASKAPP_SLACK_WEBHOOK_URL:-}
     depends_on:
       api:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
     restart: unless-stopped
 
   scheduler:
@@ -100,12 +106,18 @@ services:
       context: .
       dockerfile: src/TaskApp.Scheduler/Dockerfile
     environment:
+      ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Database: Host=postgres;Port=5432;Database=taskapp;Username=taskapp;Password=${TASKAPP_POSTGRES_PASSWORD}
       RabbitMq__ConnectionString: amqp://${TASKAPP_RABBITMQ_USER}:${TASKAPP_RABBITMQ_PASSWORD}@rabbitmq:5672
       RabbitMq__PublisherEnabled: "true"
     depends_on:
       api:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
     restart: unless-stopped
 
 volumes:

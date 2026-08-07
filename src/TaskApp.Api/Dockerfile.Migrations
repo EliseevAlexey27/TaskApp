@@ -1,0 +1,20 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /source
+COPY . .
+RUN dotnet tool restore --configfile NuGet.Config
+RUN dotnet restore src/TaskApp.Api/TaskApp.Api.csproj --runtime linux-x64 --configfile NuGet.Config
+RUN dotnet build src/TaskApp.Api/TaskApp.Api.csproj -c Release --runtime linux-x64 --no-restore
+RUN dotnet ef migrations bundle \
+    --project src/TaskApp.Infrastructure \
+    --startup-project src/TaskApp.Api \
+    --configuration Release \
+    --runtime linux-x64 \
+    --no-build \
+    --output /migration/efbundle
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+WORKDIR /app
+COPY --from=build /migration/efbundle ./efbundle
+COPY src/TaskApp.Api/appsettings.json ./appsettings.json
+USER app
+ENTRYPOINT ["/app/efbundle"]

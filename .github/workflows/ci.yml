@@ -1,4 +1,4 @@
-name: CI
+name: CI-CD
 
 on:
   push:
@@ -10,9 +10,9 @@ permissions:
   contents: read
 
 jobs:
-  build-and-test:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
@@ -29,8 +29,14 @@ jobs:
       - name: Restore
         run: dotnet restore TaskApp.slnx --configfile NuGet.Config
 
-      - name: Validate Docker Compose
-        run: cp .env.example .env && docker compose config --quiet
+      - name: Validate Compose files
+        run: |
+          cp .env.example .env
+          cp .env.production.example .env.production
+          docker compose config --quiet
+          docker compose -f compose.yaml -f compose.observability.yaml config --quiet
+          docker compose --env-file .env.production -f compose.production.yaml config --quiet
+          docker compose --env-file .env.production -f compose.production.yaml --profile operations config --quiet
 
       - name: Verify formatting
         run: dotnet format TaskApp.slnx --no-restore --verify-no-changes
@@ -38,13 +44,150 @@ jobs:
       - name: Build
         run: dotnet build TaskApp.slnx -c Release --no-restore
 
-      - name: Test with Testcontainers
-        run: dotnet test TaskApp.slnx -c Release --no-build --no-restore --logger "trx;LogFileName=tests.trx"
+      - name: Check EF model has a migration
+        run: >-
+          dotnet ef migrations has-pending-model-changes
+          --project src/TaskApp.Infrastructure
+          --startup-project src/TaskApp.Api
+          --configuration Release
+          --no-build
 
-      - name: Upload test results
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore TaskApp.slnx --configfile NuGet.Config
+
+      - name: Build test binaries
+        run: dotnet build TaskApp.slnx -c Release --no-restore
+
+      - name: Test with Testcontainers
+        run: >-
+          dotnet test TaskApp.slnx
+          -c Release
+          --no-build
+          --no-restore
+          --logger "trx;LogFileName=tests.trx"
+          --collect "XPlat Code Coverage"
+
+      - name: Upload test results and coverage
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-results
-          path: "**/TestResults/*.trx"
+          path: |
+            **/TestResults/*.trx
+            **/TestResults/**/coverage.cobertura.xml
           if-no-files-found: warn
+
+  publish:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - name: taskapp-api
+            dockerfile: src/TaskApp.Api/Dockerfile
+          - name: taskapp-notifier
+            dockerfile: src/TaskApp.Notifier/Dockerfile
+          - name: taskapp-scheduler
+            dockerfile: src/TaskApp.Scheduler/Dockerfile
+          - name: taskapp-migrator
+            dockerfile: src/TaskApp.Api/Dockerfile.Migrations
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish ${{ matrix.image.name }}
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.image.dockerfile }}
+          push: true
+          tags: |
+            ghcr.io/eliseevalexey27/${{ matrix.image.name }}:${{ github.sha }}
+            ghcr.io/eliseevalexey27/${{ matrix.image.name }}:latest
+          cache-from: type=gha,scope=${{ matrix.image.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}
+          provenance: mode=max
+          sbom: true
+
+  deploy:
+    needs: publish
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      vars.PRODUCTION_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://${{ vars.PRODUCTION_DOMAIN }}
+    concurrency:
+      group: production
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout deployment configuration
+        uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.PRODUCTION_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/taskapp-production
+          chmod 600 ~/.ssh/taskapp-production
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Upload deployment configuration
+        env:
+          DEPLOY_HOST: ${{ secrets.PRODUCTION_SSH_HOST }}
+          DEPLOY_USER: ${{ secrets.PRODUCTION_SSH_USER }}
+        run: |
+          tar -czf taskapp-production-config.tgz compose.production.yaml ops
+          scp -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -i ~/.ssh/taskapp-production taskapp-production-config.tgz \
+            "${DEPLOY_USER}@${DEPLOY_HOST}:/tmp/taskapp-production-config-${GITHUB_SHA}.tgz"
+
+      - name: Deploy immutable release
+        env:
+          DEPLOY_HOST: ${{ secrets.PRODUCTION_SSH_HOST }}
+          DEPLOY_USER: ${{ secrets.PRODUCTION_SSH_USER }}
+        run: |
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -i ~/.ssh/taskapp-production "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "tar -xzf '/tmp/taskapp-production-config-${GITHUB_SHA}.tgz' -C /opt/taskapp && \
+             chmod 750 /opt/taskapp/ops/backup.sh /opt/taskapp/ops/deploy.sh && \
+             cd /opt/taskapp && ./ops/deploy.sh '${GITHUB_SHA}'; \
+             result=\$?; rm -f '/tmp/taskapp-production-config-${GITHUB_SHA}.tgz'; exit \$result"
