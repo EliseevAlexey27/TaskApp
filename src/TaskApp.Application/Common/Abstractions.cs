@@ -1,3 +1,4 @@
+using TaskApp.Application.Tasks;
 using TaskApp.Domain.Tasks;
 using TaskApp.Domain.Users;
 using TaskApp.Domain.Workspaces;
@@ -200,6 +201,35 @@ public interface ITaskRepository
     /// <param name="ct">Токен отмены операции.</param>
     /// <returns>Общее количество задач.</returns>
     Task<int> CountAsync(CancellationToken ct);
+
+    /// <summary>Возвращает назначенные незавершённые задачи со сроком в заданном окне.</summary>
+    Task<IReadOnlyList<TaskItem>> GetDeadlinesAsync(DateTime from, DateTime until, CancellationToken ct);
+}
+
+/// <summary>Предоставляет необязательный распределённый кеш чтения задач.</summary>
+public interface ITaskReadCache
+{
+    /// <summary>Возвращает закешированную задачу либо отсутствие значения.</summary>
+    Task<TaskDto?> GetTaskAsync(Guid workspaceId, Guid taskId, CancellationToken ct);
+
+    /// <summary>Сохраняет задачу в кеше.</summary>
+    Task SetTaskAsync(Guid workspaceId, TaskDto task, CancellationToken ct);
+
+    /// <summary>Возвращает закешированную страницу поиска либо отсутствие значения.</summary>
+    Task<PagedResult<TaskDto>?> GetSearchAsync(Guid workspaceId, TaskSearch search, CancellationToken ct);
+
+    /// <summary>Сохраняет страницу поиска в кеше.</summary>
+    Task SetSearchAsync(Guid workspaceId, TaskSearch search, PagedResult<TaskDto> page, CancellationToken ct);
+
+    /// <summary>Аннулирует все кешированные чтения workspace.</summary>
+    Task InvalidateWorkspaceAsync(Guid workspaceId, CancellationToken ct);
+}
+
+/// <summary>Создаёт дедуплицированные deadline-события в одной транзакции PostgreSQL.</summary>
+public interface IDeadlineNotificationService
+{
+    /// <summary>Проверяет ближайшие сроки и возвращает число новых событий.</summary>
+    Task<int> CreateApproachingEventsAsync(DateTime now, TimeSpan window, CancellationToken ct);
 }
 
 /// <summary>

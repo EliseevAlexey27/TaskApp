@@ -243,7 +243,7 @@ flowchart TB
 ### `TaskApp.Infrastructure`
 
 - EF Core `DbContext`, конфигурации сущностей, migrations и реализации репозиториев.
-- Реализации JWT/refresh tokens, RabbitMQ, Redis, Outbox, email gateway и опционального Slack webhook client.
+- Реализации JWT/refresh tokens, MassTransit/RabbitMQ, Redis, Outbox, email gateway и опционального Slack webhook client.
 - Hangfire storage и инфраструктурные jobs.
 - Реализует интерфейсы Application и не содержит HTTP endpoint'ов.
 
@@ -251,6 +251,7 @@ flowchart TB
 
 - Minimal API endpoints, маршрутизация и OpenAPI.
 - JWT Bearer authentication, rate limiting и authorization policies.
+- Защищённый Basic Auth endpoint `/hangfire`, который показывает storage Scheduler без выполнения jobs внутри API.
 - Problem Details, middleware, DI и composition root.
 - Не содержит бизнес-правил и прямых запросов к `DbContext`.
 
@@ -270,9 +271,9 @@ flowchart TB
 | ASP.NET Core Identity Core + JWT Bearer | Проверенные password hashing и user-management primitives при stateless-доступе к API | Refresh tokens нужно хешировать, ротировать и отзывать; JWT нельзя хранить в логах |
 | MediatR | Явное разделение commands/queries и pipeline behaviors для validation/logging | Не должен маскировать простую логику избыточным количеством абстракций |
 | FluentValidation | Централизует проверку входных команд до выполнения use case | Не заменяет доменные инварианты и ограничения БД |
-| RabbitMQ | Durable-очереди, acknowledgements, retries и разрыв временной связи API с email-обработчиком | Появляются eventual consistency, повторная доставка и необходимость DLQ/идемпотентности |
+| MassTransit + RabbitMQ | Типизированные publishers/consumers, durable-очереди, acknowledgements, retries и разрыв временной связи API с email-обработчиком | Появляются eventual consistency, повторная доставка и необходимость error queue/идемпотентности |
 | Transactional Outbox / Inbox | Не позволяет потерять событие между коммитом PostgreSQL и публикацией в RabbitMQ; защищает consumers от дублей | Добавляет таблицы, polling и очистку обработанных записей |
-| Redis | Распределённый кеш списков задач и хранилище ключей идемпотентности | Не является источником истины; при сбое система должна читать PostgreSQL |
+| Redis | Распределённый кеш чтения и поиска задач с versioned invalidation | Не является источником истины; при сбое система должна читать PostgreSQL; долговечная идемпотентность хранится в PostgreSQL Inbox |
 | Hangfire | Persistent recurring jobs и повторные попытки для проверки deadline каждые 30 минут | Нельзя допускать параллельную генерацию одинаковых deadline-событий |
 | SendGrid abstraction | Production email-провайдер скрыт за интерфейсом; локально может использоваться безопасный тестовый transport | Внешний API может быть недоступен, поэтому отправка выполняется асинхронно с retry |
 | Slack Incoming Webhooks | Простой опциональный канал уведомлений workspace без полноценного Slack-приложения; реализуется отдельным адаптером Notifier | Требует Slack workspace и секретного webhook URL; интеграция может остаться только спроектированной |
@@ -312,7 +313,7 @@ flowchart TB
 | `TaskAssigned` | Api через Outbox | Notifier | Email исполнителю и опциональное Slack-сообщение в канал workspace | `EventId + Channel` |
 | `TaskDeadlineApproaching` | Scheduler через Outbox | Notifier | Email-напоминание и опциональное Slack-сообщение | `TaskId + Deadline + Window + Channel` |
 
-RabbitMQ использует durable queues, manual acknowledgements, ограниченные retries и dead-letter queue. Payload содержит только необходимые идентификаторы и данные события; секреты, JWT и Slack webhook URL в события не помещаются. Email остаётся обязательным каналом, а отсутствие или отключение Slack-конфигурации считается нормальным состоянием. Ключ шифрования интеграций хранится отдельно от базы данных и Git. Версионирование начинается с суффикса контракта `V1` в коде.
+MassTransit создаёт durable RabbitMQ receive endpoint, подтверждает сообщения после успешного `IConsumer<T>`, выполняет три interval retry и переносит исчерпавшие попытки сообщения в durable error/DLQ `taskapp-notifier-v1_error`. Payload содержит только необходимые идентификаторы и данные события; секреты, JWT и Slack webhook URL в события не помещаются. Email остаётся обязательным каналом, а отсутствие или отключение Slack-конфигурации считается нормальным состоянием. Ключ шифрования интеграций хранится отдельно от базы данных и Git. Версионирование начинается с суффикса контракта `V1` в коде.
 
 ## 10. Нефункциональные требования
 
@@ -374,7 +375,7 @@ RabbitMQ использует durable queues, manual acknowledgements, огра�
 
 1. ✅ **Проектирование:** согласовать этот документ, ER-модель, use cases, события и API — завершено.
 2. ✅ **API, БД, авторизация:** создать solution, слои, PostgreSQL/EF Core, JWT, workspace, задачи, комментарии и тесты основных сценариев — завершено 23 июля 2026 года.
-3. ⏳ **Очередь, кеш, фоновые задачи:** добавить Outbox, RabbitMQ, Notifier, Redis, Hangfire, deadline-уведомления и, при наличии Slack workspace, webhook-адаптер.
+3. ✅ **Очередь, кеш, фоновые задачи:** добавлены Outbox/Inbox, RabbitMQ, Notifier, Redis, Hangfire, deadline-уведомления и опциональный Slack webhook-адаптер — завершено 23 июля 2026 года.
 4. ⏳ **Деплой и портфолио:** Dockerfiles, Compose, CI/CD, observability, performance evidence, README и публичный репозиторий.
 
 ## 13. Definition of Done для проектирования
@@ -403,3 +404,22 @@ RabbitMQ использует durable queues, manual acknowledgements, огра�
 - [x] Добавлены 11 unit-тестов, 3 integration-теста с PostgreSQL Testcontainers и 2 architecture tests.
 - [x] `dotnet format`, полная сборка без предупреждений и все 16 тестов проходят.
 - [x] RabbitMQ, Redis, Hangfire, Outbox/Inbox, email, Slack, фоновые процессы и деплой оставлены за границами этапа 2.
+
+## 15. Фактически реализованный результат этапа 3
+
+- [x] Агрегаты поднимают domain events; `AppDbContext.SaveChangesAsync` сериализует их в Transactional Outbox до того же PostgreSQL-коммита.
+- [x] Outbox publisher выбирает записи через `FOR UPDATE SKIP LOCKED`, публикует типизированные V1-контракты через MassTransit `IBus` и сохраняет retry state в PostgreSQL.
+- [x] Контракты `WorkspaceInvitationCreatedV1`, `TaskAssignedV1`, `TaskDeadlineApproachingV1` содержат только необходимые идентификаторы и данные события, без invitation token, JWT и webhook URL.
+- [x] MassTransit управляет durable RabbitMQ topology и acknowledgements; отдельные `IConsumer<T>` выполняют не более трёх retries, затем сообщение попадает в `taskapp-notifier-v1_error`.
+- [x] `TaskApp.Notifier` реализован отдельным Worker host; Inbox имеет ключ `EventId + Channel`, поэтому сбой Slack не дублирует уже отправленный email.
+- [x] Обязательный локальный email adapter не отправляет данные наружу и не логирует тело/секреты; Slack adapter включается только при наличии webhook в runtime-конфигурации.
+- [x] Redis кеширует чтение задачи и результаты поиска; все task-команды выполняют явную versioned invalidation, а ошибки Redis трактуются как cache miss.
+- [x] `TaskApp.Scheduler` реализован отдельным Worker host с Hangfire PostgreSQL и recurring job `*/30 * * * *` для окна deadline 24 часа.
+- [x] Повторные deadline-события предотвращаются distributed lock Hangfire и уникальным индексом `(TaskId, DueAt, WindowMinutes)` в PostgreSQL.
+- [x] Миграция `AddAsyncProcessingAndDeadlineNotifications` создаёт `outbox_messages`, `inbox_messages` и `deadline_notifications` с необходимыми индексами.
+- [x] Compose поднимает PostgreSQL, RabbitMQ, Redis, API, Notifier и Scheduler одной командой; API применяет migrations после healthchecks зависимостей.
+- [x] Hangfire Dashboard размещён в API, использует общее со Scheduler PostgreSQL storage и требует Basic Auth credentials из runtime-конфигурации.
+- [x] GitHub Actions выполняет format check, Release build и все Testcontainers integration tests на Docker-enabled runner.
+- [x] 28 тестов покрывают domain events, Outbox/Inbox, реальный маршрут MassTransit/RabbitMQ `TaskAssigned`, retry/error queue, Redis invalidation/fallback, deadline-дедупликацию, защищённый Hangfire Dashboard, API flow и зависимости Clean Architecture.
+
+Production deployment, registry publishing и полный observability-стек намеренно остаются этапу 4.

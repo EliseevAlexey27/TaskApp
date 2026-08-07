@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -42,7 +43,11 @@ public sealed class ApiFlowTests : IAsyncLifetime
             // Подменяем строку подключения адресом временного PostgreSQL-контейнера.
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:Database"] = _database.GetConnectionString()
+                ["ConnectionStrings:Database"] = _database.GetConnectionString(),
+                ["RabbitMq:PublisherEnabled"] = "false",
+                ["HangfireDashboard:Enabled"] = "true",
+                ["HangfireDashboard:Username"] = "dashboard-user",
+                ["HangfireDashboard:Password"] = "dashboard-password"
             }));
 
             // Удаляем исходную регистрацию DbContext и подключаем его к тестовой БД.
@@ -114,6 +119,34 @@ public sealed class ApiFlowTests : IAsyncLifetime
         using var client = Client();
         var response = await client.GetAsync("/api/workspaces");
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    /// <summary>Проверяет, что Hangfire Dashboard отклоняет анонимный доступ и принимает Basic Auth.</summary>
+    [Fact]
+    public async Task Hangfire_dashboard_requires_valid_basic_authentication()
+    {
+        Assert.True(_factory.Services.GetRequiredService<IConfiguration>()
+            .GetValue<bool>("HangfireDashboard:Enabled"));
+
+        // Отключаем redirect, чтобы явно проверить challenge защищённого dashboard.
+        using var client = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false
+        });
+
+        var anonymous = await client.GetAsync("/hangfire/");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        Assert.Equal("Basic", anonymous.Headers.WwwAuthenticate.Single().Scheme);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Basic",
+            Convert.ToBase64String(Encoding.UTF8.GetBytes("dashboard-user:wrong-password")));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/hangfire/")).StatusCode);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Basic",
+            Convert.ToBase64String(Encoding.UTF8.GetBytes("dashboard-user:dashboard-password")));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/hangfire/")).StatusCode);
     }
 
     /// <summary>Проверяет перенос русского описания endpoint в OpenAPI-документ.</summary>

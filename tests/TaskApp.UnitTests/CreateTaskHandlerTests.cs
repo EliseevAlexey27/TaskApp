@@ -79,7 +79,8 @@ public sealed class CreateTaskHandlerTests
             new WorkspaceRepositoryStub(workspace),
             tasks,
             unitOfWork,
-            new ClockStub());
+            new ClockStub(),
+            new TaskCacheStub());
 
     // Имитирует аутентифицированного пользователя текущего запроса.
     private sealed record CurrentUserStub(Guid UserId) : ICurrentUser
@@ -145,5 +146,20 @@ public sealed class CreateTaskHandlerTests
         public void Remove(TaskItem item) => throw new NotImplementedException();
 
         public Task<int> CountAsync(CancellationToken ct) => throw new NotImplementedException();
+
+        public Task<IReadOnlyList<TaskItem>> GetDeadlinesAsync(DateTime from, DateTime until, CancellationToken ct) =>
+            throw new NotImplementedException();
+    }
+
+    // Имитирует доступный кеш и позволяет handler проверить явную invalidation без Redis.
+    private sealed class TaskCacheStub : ITaskReadCache
+    {
+        public Task<TaskDto?> GetTaskAsync(Guid workspaceId, Guid taskId, CancellationToken ct) => Task.FromResult<TaskDto?>(null);
+        public Task SetTaskAsync(Guid workspaceId, TaskDto task, CancellationToken ct) => Task.CompletedTask;
+        public Task<PagedResult<TaskDto>?> GetSearchAsync(Guid workspaceId, TaskSearch search, CancellationToken ct) =>
+            Task.FromResult<PagedResult<TaskDto>?>(null);
+        public Task SetSearchAsync(Guid workspaceId, TaskSearch search, PagedResult<TaskDto> page, CancellationToken ct) =>
+            Task.CompletedTask;
+        public Task InvalidateWorkspaceAsync(Guid workspaceId, CancellationToken ct) => Task.CompletedTask;
     }
 }

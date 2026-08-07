@@ -137,8 +137,17 @@ public sealed class TaskItem : Entity
     /// <param name="now">Текущее время в UTC.</param>
     public void Assign(Guid? userId, DateTime now)
     {
+        if (AssigneeUserId == userId)
+        {
+            return;
+        }
+
         AssigneeUserId = userId;
         UpdatedAt = now;
+        if (userId is { } assigneeUserId)
+        {
+            Raise(new TaskAssignedDomainEvent(Guid.NewGuid(), Id, WorkspaceId, assigneeUserId, now));
+        }
     }
 
     /// <summary>

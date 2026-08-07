@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore local tools
+        run: dotnet tool restore --configfile NuGet.Config
+
+      - name: Restore
+        run: dotnet restore TaskApp.slnx --configfile NuGet.Config
+
+      - name: Validate Docker Compose
+        run: cp .env.example .env && docker compose config --quiet
+
+      - name: Verify formatting
+        run: dotnet format TaskApp.slnx --no-restore --verify-no-changes
+
+      - name: Build
+        run: dotnet build TaskApp.slnx -c Release --no-restore
+
+      - name: Test with Testcontainers
+        run: dotnet test TaskApp.slnx -c Release --no-build --no-restore --logger "trx;LogFileName=tests.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: "**/TestResults/*.trx"
+          if-no-files-found: warn

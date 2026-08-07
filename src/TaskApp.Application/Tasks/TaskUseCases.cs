@@ -102,7 +102,8 @@ public sealed class CreateTaskHandler(
     IWorkspaceRepository workspaces,
     ITaskRepository tasks,
     IUnitOfWork uow,
-    IClock clock)
+    IClock clock,
+    ITaskReadCache cache)
     : IRequestHandler<CreateTaskCommand, Result<Guid>>
 {
     /// <inheritdoc />
@@ -142,12 +143,13 @@ public sealed class CreateTaskHandler(
 
         await tasks.AddAsync(item, ct);
         await uow.SaveChangesAsync(ct);
+        await cache.InvalidateWorkspaceAsync(ws.Id, ct);
         return Result<Guid>.Success(item.Id);
     }
 }
 
 /// <summary>Обрабатывает получение одной задачи в границах tenant.</summary>
-public sealed class GetTaskHandler(ICurrentUser current, IWorkspaceRepository workspaces, ITaskRepository tasks)
+public sealed class GetTaskHandler(ICurrentUser current, IWorkspaceRepository workspaces, ITaskRepository tasks, ITaskReadCache cache)
     : IRequestHandler<GetTaskQuery, Result<TaskDto>>
 {
     /// <inheritdoc />
@@ -159,18 +161,26 @@ public sealed class GetTaskHandler(ICurrentUser current, IWorkspaceRepository wo
             return Errors.NotFound<TaskDto>("Task");
         }
 
+        var cached = await cache.GetTaskAsync(ws.Id, query.TaskId, ct);
+        if (cached is not null)
+        {
+            return Result<TaskDto>.Success(cached);
+        }
+
         var item = await tasks.GetByIdAsync(query.TaskId, ct);
         if (item is null || item.WorkspaceId != ws.Id)
         {
             return Errors.NotFound<TaskDto>("Task");
         }
 
-        return Result<TaskDto>.Success(item.ToDto());
+        var dto = item.ToDto();
+        await cache.SetTaskAsync(ws.Id, dto, ct);
+        return Result<TaskDto>.Success(dto);
     }
 }
 
 /// <summary>Обрабатывает постраничный и фильтруемый поиск задач для участника workspace.</summary>
-public sealed class SearchTasksHandler(ICurrentUser current, IWorkspaceRepository workspaces, ITaskRepository tasks)
+public sealed class SearchTasksHandler(ICurrentUser current, IWorkspaceRepository workspaces, ITaskRepository tasks, ITaskReadCache cache)
     : IRequestHandler<SearchTasksQuery, Result<PagedResult<TaskDto>>>
 {
     /// <inheritdoc />
@@ -182,6 +192,12 @@ public sealed class SearchTasksHandler(ICurrentUser current, IWorkspaceRepositor
             return Errors.NotFound<PagedResult<TaskDto>>("Workspace");
         }
 
+        var cached = await cache.GetSearchAsync(ws.Id, query.Search, ct);
+        if (cached is not null)
+        {
+            return Result<PagedResult<TaskDto>>.Success(cached);
+        }
+
         var page = await tasks.SearchAsync(ws.Id, query.Search, ct);
         var result = new PagedResult<TaskDto>(
             page.Items.Select(task => task.ToDto()).ToArray(),
@@ -189,6 +205,7 @@ public sealed class SearchTasksHandler(ICurrentUser current, IWorkspaceRepositor
             page.PageSize,
             page.TotalCount);
 
+        await cache.SetSearchAsync(ws.Id, query.Search, result, ct);
         return Result<PagedResult<TaskDto>>.Success(result);
     }
 }
@@ -199,7 +216,8 @@ public sealed class UpdateTaskHandler(
     IWorkspaceRepository workspaces,
     ITaskRepository tasks,
     IUnitOfWork uow,
-    IClock clock)
+    IClock clock,
+    ITaskReadCache cache)
     : IRequestHandler<UpdateTaskCommand, Result<bool>>
 {
     /// <inheritdoc />
@@ -240,6 +258,7 @@ public sealed class UpdateTaskHandler(
         item.Assign(command.AssigneeId, clock.UtcNow);
         item.ChangeStatus(command.Status, clock.UtcNow);
         await uow.SaveChangesAsync(ct);
+        await cache.InvalidateWorkspaceAsync(ws.Id, ct);
         return Result<bool>.Success(true);
     }
 }
@@ -249,7 +268,8 @@ public sealed class DeleteTaskHandler(
     ICurrentUser current,
     IWorkspaceRepository workspaces,
     ITaskRepository tasks,
-    IUnitOfWork uow)
+    IUnitOfWork uow,
+    ITaskReadCache cache)
     : IRequestHandler<DeleteTaskCommand, Result<bool>>
 {
     /// <inheritdoc />
@@ -280,6 +300,7 @@ public sealed class DeleteTaskHandler(
 
         tasks.Remove(item);
         await uow.SaveChangesAsync(ct);
+        await cache.InvalidateWorkspaceAsync(ws.Id, ct);
         return Result<bool>.Success(true);
     }
 }

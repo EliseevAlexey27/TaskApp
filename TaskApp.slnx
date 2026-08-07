@@ -4,6 +4,8 @@
     <Project Path="src/TaskApp.Application/TaskApp.Application.csproj" />
     <Project Path="src/TaskApp.Domain/TaskApp.Domain.csproj" />
     <Project Path="src/TaskApp.Infrastructure/TaskApp.Infrastructure.csproj" />
+    <Project Path="src/TaskApp.Notifier/TaskApp.Notifier.csproj" />
+    <Project Path="src/TaskApp.Scheduler/TaskApp.Scheduler.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/TaskApp.ArchitectureTests/TaskApp.ArchitectureTests.csproj" />

@@ -128,6 +128,16 @@ public sealed class TaskRepository(AppDbContext db) : ITaskRepository
 
     public Task<int> CountAsync(CancellationToken ct) => db.Tasks.CountAsync(ct);
 
+    public async Task<IReadOnlyList<TaskItem>> GetDeadlinesAsync(DateTime from, DateTime until, CancellationToken ct) =>
+        await db.Tasks
+            .Where(task => task.AssigneeUserId != null
+                && task.DueAt >= from
+                && task.DueAt <= until
+                && task.Status != TaskItemStatus.Done
+                && task.Status != TaskItemStatus.Cancelled)
+            .OrderBy(task => task.DueAt)
+            .ToListAsync(ct);
+
     private static IQueryable<TaskItem> ApplySort(IQueryable<TaskItem> query, string sort) =>
         sort switch
         {

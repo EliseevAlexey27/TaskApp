@@ -1,4 +1,5 @@
 using System.Threading.RateLimiting;
+using Hangfire;
 using TaskApp.Api;
 using TaskApp.Application;
 using TaskApp.Application.Common;
@@ -12,6 +13,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddHangfireDashboardInfrastructure(builder.Configuration);
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -21,6 +23,29 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+var hangfireDashboard = app.Configuration
+    .GetSection(HangfireDashboardOptions.SectionName)
+    .Get<HangfireDashboardOptions>() ?? new HangfireDashboardOptions();
+if (hangfireDashboard.Enabled)
+{
+    if (string.IsNullOrWhiteSpace(hangfireDashboard.Username)
+        || string.IsNullOrWhiteSpace(hangfireDashboard.Password))
+    {
+        throw new InvalidOperationException(
+            "Для включённого Hangfire Dashboard обязательны HangfireDashboard:Username и HangfireDashboard:Password.");
+    }
+
+    if (hangfireDashboard.Path.Length == 0 || hangfireDashboard.Path[0] != '/')
+    {
+        throw new InvalidOperationException("HangfireDashboard:Path должен начинаться с '/'.");
+    }
+}
+
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    await app.Services.MigrateDatabaseAsync();
+}
+
 app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
@@ -31,6 +56,22 @@ app.UseHttpsRedirection();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+if (hangfireDashboard.Enabled)
+{
+    app.UseHangfireDashboard(
+        hangfireDashboard.Path,
+        new DashboardOptions
+        {
+            Authorization =
+            [
+                new HangfireBasicAuthenticationFilter(
+                    hangfireDashboard.Username!,
+                    hangfireDashboard.Password!)
+            ]
+        });
+}
+
+app.MapGet("/health", () => Results.Ok(new { status = "healthy" })).AllowAnonymous();
 app.MapTaskAppEndpoints();
 app.Run();
 

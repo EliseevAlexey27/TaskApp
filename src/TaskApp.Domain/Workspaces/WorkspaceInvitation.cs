@@ -40,6 +40,8 @@ public sealed class WorkspaceInvitation : Entity
         TokenHash = tokenHash;
         ExpiresAt = expiresAt;
         CreatedAt = now;
+        Raise(new WorkspaceInvitationCreatedDomainEvent(
+            Guid.NewGuid(), Id, workspaceId, Email, expiresAt, now));
     }
 
     /// <summary>Возвращает идентификатор целевого workspace.</summary>

@@ -22,6 +22,8 @@
     <ProjectReference Include="..\..\src\TaskApp.Domain\TaskApp.Domain.csproj" />
     <ProjectReference Include="..\..\src\TaskApp.Application\TaskApp.Application.csproj" />
     <ProjectReference Include="..\..\src\TaskApp.Infrastructure\TaskApp.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\TaskApp.Notifier\TaskApp.Notifier.csproj" />
+    <ProjectReference Include="..\..\src\TaskApp.Scheduler\TaskApp.Scheduler.csproj" />
     <ProjectReference Include="..\..\src\TaskApp.Api\TaskApp.Api.csproj" />
   </ItemGroup>
 
